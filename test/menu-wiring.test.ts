@@ -20,7 +20,7 @@
  * full repaints where the panel region genuinely repaints.
  */
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import * as hostUi from '../node_modules/@deepseek-harness-tui/dsh-tui/lib/types/ui.js'
+import { hostUi } from './host-ui.js'
 import { hasTerminalImageHooks } from '../src/find-types.js'
 import { setLangOverride } from '../src/i18n.js'
 import { mount, sessionWithMessages, waitFor } from './harness.js'

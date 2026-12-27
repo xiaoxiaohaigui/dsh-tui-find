@@ -20,7 +20,7 @@ vi.hoisted(() => {
   process.env['FORCE_COLOR'] = '1'
 })
 
-import * as hostUi from '../node_modules/@deepseek-harness-tui/dsh-tui/lib/types/ui.js'
+import { hostUi } from './host-ui.js'
 import React from 'react'
 import type { ScannedSession } from '../src/core/scan.js'
 import { hasTerminalImageHooks, splitGeometry } from '../src/find-types.js'

@@ -387,9 +387,8 @@ export function buildFindPanelComponent(driver: FindPanelDriver): React.Componen
     // losing focus hands the cursor back without clobbering another declarer.
     const caretColumn = 2 + (snapshot.query.length === 0 ? 0 : measure(queryTail))
     // The panel's kit has no cursor hooks (it is the host's narrowed panel
-    // kit), so the bridge resolves through its vendored fallback. On 0.15.0+
-    // that fallback also reports the terminal's own caret, and the painted
-    // block stands down; the cell itself stays either way (R-154).
+    // kit), so the bridge tries the host module or the bundled scene kit.
+    // Keep the cell even when the terminal draws the caret (R-154).
     const { ref: declareCursor, native } = useHostCursor(ui as unknown as HostCursorKit, {
       line: 0,
       column: caretColumn,

@@ -16,7 +16,7 @@ import type { ScanOptions, ScannedSession, SessionScanner } from '../src/core/sc
 import { setLangOverride } from '../src/i18n.js'
 import { REGISTER_RETRY_DELAY_MS, SEAM_TOTAL_BUDGET_MS } from '../src/seam.js'
 import { foldIsCachedForTest, PREWARM_YIELD_EVERY } from '../src/core/search.js'
-import * as hostUi from '../node_modules/@deepseek-harness-tui/dsh-tui/lib/types/ui.js'
+import { hostUi } from './host-ui.js'
 import { stripAnsi } from './harness.js'
 import {
   WARMUP_DELAY_MS,

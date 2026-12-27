@@ -60,7 +60,9 @@ const PACKAGE = '@deepseek-harness-tui/dsh-tui'
  *    is the leg that compiles and RUNS the plugin against a supported host's
  *    real declarations (the devDependency stays on 0.9.3 because that is the
  *    last published tarball npm can install — see the decision).
- *  - `0.20.1` — the release line since 2026-11-15. It carries everything the
+ *  - `0.20.1` — the gate leg since 2026-11-15. `0.20.2` (published
+ *    2026-11-19) has not been adopted as a leg; run `--host 0.20.2` once
+ *    before moving this pin. It carries everything the
  *    0.18.0 leg did (the paged `/settings` screen from 0.17.0 — upstream #1619,
  *    a plugin card declares its own `page`, validated at register time — the
  *    native caret from 0.15.0, the panel-identity split #1683/#1695, and the
@@ -71,19 +73,22 @@ const PACKAGE = '@deepseek-harness-tui/dsh-tui'
  *    on every leg and CI never executed the admission test's mention branch.
  *    Its DSH line is 0.2.2-rc.3.
  *
+ *  - `0.22.1` — bundled renderer (0.21+), including the adapter imports
+ *    that provide the panel cursor and host string width.
+ *
  *  Pre-0.13 hosts are no longer supported and no longer pinned: peer 下限抬到
  *  `>=0.13.0` 之后，0.9.3/0.10.1/0.12.0 的软探测 no-op 路径不再是对外承诺。
- *  The two legs are ENDPOINTS, not a proof that the versions between them are
+ *  The pins are samples, not a proof that the versions between them are
  *  identical: 0.15.0's native caret and 0.16.x's panel-enable merge (#1441,
  *  unlike 0.17.0's exact-set semantics) are real intermediate differences, so
  *  add `--host 0.15.0` when touching the cursor hook and `--host 0.16.1` when
  *  touching panel registration / persisted panel choices. The paged screen
- *  exists on 0.17.0+ (the current leg); the floor leg keeps the page-less shape
+ *  exists on 0.17.0+; the floor leg keeps the page-less shape
  *  honest (the extra field must stay inert there). Add `--host 0.18.0` /
  *  `--host 0.20.0` when touching the `@` provider: those legs predate
  *  `ctx.tuiMentions` and are the only place the structural soft probe's
  *  no-op posture is exercised against a real 0.19/0.20-shaped host. */
-const DEFAULT_HOSTS = ['0.13.0', '0.20.1']
+const DEFAULT_HOSTS = ['0.13.0', '0.20.1', '0.22.1']
 
 function parseArgs(argv) {
   const hosts = []
@@ -153,7 +158,7 @@ function makeCopy(parent) {
     filter: source => {
       const relative = source.slice(WORKSPACE.length + 1)
       if (relative === '') return true
-      if (relative === '.git' || relative === 'dist' || relative === '.rmtest-sessions' || relative === '.zcode') {
+      if (relative === '.review-artifacts' || relative === '.git' || relative === 'dist' || relative === '.rmtest-sessions' || relative === '.zcode') {
         return false
       }
       if (relative === join('test', 'fixtures', 'generated')) return false

@@ -15,11 +15,12 @@
  *    with `useNativeCursor()`, so an old host or a static renderer keeps its
  *    painted caret.
  */
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
 import React from 'react'
 import { describe, expect, it } from 'vitest'
-import * as hostUi from '../node_modules/@deepseek-harness-tui/dsh-tui/lib/types/ui.js'
+import { hostUi } from './host-ui.js'
 import {
   useHostCursor,
   type HostCursor,
@@ -28,13 +29,14 @@ import {
 } from '../src/vendor/host-cursor.js'
 import { mountKitComponent } from './harness.js'
 
-/** The fallback module, loaded exactly the way the bridge loads it — so the
- *  assertions below can name what the installed host generation provides. */
+// Compare against the actual scene kit on bundled hosts. The renderer fixture
+// fails at import if the adapter is missing. Legacy hooks are resolved separately.
 function loadVendoredHooks(): HostCursorKit {
   try {
-    const entryUrl = import.meta.resolve('@deepseek-harness-tui/dsh-tui')
-    const root = fileURLToPath(entryUrl).replace(/[\\/]lib[\\/]types[\\/].*$/, '')
-    const mod = createRequire(import.meta.url)(`${root}/lib/types/ink/hooks/use-declared-cursor.js`) as HostCursorKit
+    const require = createRequire(import.meta.url)
+    const root = dirname(require.resolve('@deepseek-harness-tui/dsh-tui/package.json'))
+    if (!existsSync(join(root, 'lib/types/ui.js'))) return hostUi as HostCursorKit
+    const mod = require(join(root, 'lib/types/ink/hooks/use-declared-cursor.js')) as HostCursorKit
     return typeof mod.useDeclaredCursor === 'function' ? mod : {}
   } catch {
     return {}

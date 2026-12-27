@@ -18,6 +18,7 @@
  *   reconciler. Any failure — unexpected package layout, a Node without
  *   require-of-ESM, a renamed hook — degrades permanently to no declaration,
  *   which is the pre-fix status quo: both surfaces stay fully functional.
+ *   Bundled hosts supply the same pair via the scene kit in the adapter.
  *
  * What the declaration does with 0.15.0's `visible`:
  *
@@ -38,8 +39,7 @@
  *
  * @module dsh-tui-find/vendor/host-cursor
  */
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { loadAdapterChunk, loadHostModule, resolveHostPackageRoot } from './host-package.js'
 
 /** Where the caret sits, in the declaring box's own cell coordinates. */
 export interface HostCursorOptions {
@@ -74,29 +74,20 @@ export interface HostCursor {
 }
 
 function loadVendoredHooks(): HostCursorKit {
-  try {
-    // The host package's `exports` map carries only import conditions, so
-    // the entry must be resolved through ESM's resolver (CJS require.resolve
-    // rejects it) — then the hook file itself is loaded through a plain
-    // require, which Node reads synchronously even for an ESM file. Node
-    // shares the module instance with the host's own import, so the React
-    // context the hook reads is the one the host rendered under.
-    const entryUrl = import.meta.resolve('@deepseek-harness-tui/dsh-tui')
-    const packageRoot = fileURLToPath(entryUrl).replace(/[\\/]lib[\\/]types[\\/].*$/, '')
-    const hookPath = `${packageRoot}/lib/types/ink/hooks/use-declared-cursor.js`
-    const hookModule = createRequire(import.meta.url)(hookPath) as {
-      useDeclaredCursor?: UseDeclaredCursor
-      useNativeCursor?: UseNativeCursor
-      default?: { useDeclaredCursor?: UseDeclaredCursor; useNativeCursor?: UseNativeCursor }
-    }
-    const declared = hookModule.useDeclaredCursor ?? hookModule.default?.useDeclaredCursor
-    const native = hookModule.useNativeCursor ?? hookModule.default?.useNativeCursor
-    return {
-      ...(typeof declared === 'function' ? { useDeclaredCursor: declared } : {}),
-      ...(typeof native === 'function' ? { useNativeCursor: native } : {}),
-    }
-  } catch {
-    return {}
+  const packageRoot = resolveHostPackageRoot()
+  if (packageRoot === undefined) return {}
+  const legacy = loadHostModule<HostCursorKit & { default?: HostCursorKit }>(
+    packageRoot, ['lib/types/ink/hooks/use-declared-cursor.js'],
+  )
+  if (legacy === undefined) {
+    const kit = loadAdapterChunk<{ ui_exports?: HostCursorKit }>(packageRoot, 'ui_exports')?.ui_exports
+    return typeof kit?.useDeclaredCursor === 'function' && typeof kit.useNativeCursor === 'function' ? kit : {}
+  }
+  const declared = legacy.useDeclaredCursor ?? legacy.default?.useDeclaredCursor
+  const native = legacy.useNativeCursor ?? legacy.default?.useNativeCursor
+  return {
+    ...(typeof declared === 'function' ? { useDeclaredCursor: declared } : {}),
+    ...(typeof native === 'function' ? { useNativeCursor: native } : {}),
   }
 }
 

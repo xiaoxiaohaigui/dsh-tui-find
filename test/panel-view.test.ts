@@ -9,8 +9,6 @@
  * swallows every unconsumed plain key in a focused sidebar.
  */
 import { Writable, PassThrough } from 'node:stream'
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The caret-mode tests read SGR 7 off the raw stream, and chalk strips escapes
@@ -21,7 +19,7 @@ vi.hoisted(() => {
   process.env['FORCE_COLOR'] = '1'
 })
 import React from 'react'
-import * as hostUi from '../node_modules/@deepseek-harness-tui/dsh-tui/lib/types/ui.js'
+import { hostUi, readCursor } from './host-ui.js'
 import { resolveConfig, type Config } from '../src/config.js'
 import type { ScanOptions, ScannedSession, SessionScanner } from '../src/core/scan.js'
 import { setLangOverride } from '../src/i18n.js'
@@ -48,42 +46,7 @@ function StubDivider(): React.ReactElement {
   )
 }
 
-/** One cursor declaration as the host records it: the caret's offset inside the
- *  declaring Box, plus the Box's node (the hook uses node identity to decide
- *  whether a clear may touch the current declaration). */
-type CursorDeclaration = (
-  declaration: { relativeX: number; relativeY: number; node: unknown } | null,
-  node?: unknown,
-) => void
-
-/** The host's cursor-declaration context, reached exactly the way
- *  `src/vendor/host-cursor.ts` reaches the hook (the package's `exports` map
- *  carries neither subpath). Provided with a spy it makes the panel's
- *  declaration observable — the fixture renders through the host's own
- *  renderer, so the hook under test is the real one. */
-function loadCursorContext(): React.Context<CursorDeclaration> {
-  const entryUrl = import.meta.resolve('@deepseek-harness-tui/dsh-tui')
-  const root = fileURLToPath(entryUrl).replace(/[\\/]lib[\\/]types[\\/].*$/, '')
-  const mod = createRequire(import.meta.url)(
-    `${root}/lib/types/ink/components/CursorDeclarationContext.js`,
-  ) as { default: React.Context<CursorDeclaration> }
-  return mod.default
-}
-
-/** The hook module `src/vendor/host-cursor.ts` falls back to, reached the same
- *  way — it answers whether this host generation can show a native caret at
- *  all (0.15.0 added the flag; 0.9.3/0.13.0/0.14.x have only the declaration). */
-function loadHookModule(): { useNativeCursor?: () => boolean } {
-  const entryUrl = import.meta.resolve('@deepseek-harness-tui/dsh-tui')
-  const root = fileURLToPath(entryUrl).replace(/[\\/]lib[\\/]types[\\/].*$/, '')
-  return createRequire(import.meta.url)(`${root}/lib/types/ink/hooks/use-declared-cursor.js`) as {
-    useNativeCursor?: () => boolean
-  }
-}
-
-/** 0.15.0+ only: the legs below that gate on it run on the matrix's 0.16.1
- *  host, not on the 0.9.3 dev baseline. */
-const nativeCaretAvailable = typeof loadHookModule().useNativeCursor === 'function'
+const nativeCaretAvailable = 'useNativeCursor' in hostUi
 
 function stubSession(id: string, matches = 1): ScannedSession {
   return {
@@ -112,6 +75,7 @@ function stubScanner(sessions: readonly ScannedSession[]) {
 }
 
 interface ViewFixture {
+  cursor(): ReturnType<typeof readCursor>
   driver: FindPanelDriver
   opened: Array<{ query: string; rowId?: string }>
   listeners: Set<(event: PanelKeyEvent) => void>
@@ -149,9 +113,6 @@ async function mountPanel(
      *  the "0 sessions" → "1 sessions" edit as a one-cell patch, so a
      *  multi-word line is only guaranteed to appear intact in a full frame. */
     prewarm?: boolean
-    /** Wrap the mounted element — the cursor tests provide the host's own
-     *  cursor-declaration context so the panel's declaration is observable. */
-    wrap?: (element: React.ReactElement) => React.ReactElement
     /** Cursor hooks stapled onto the panel kit. Today's panel kit carries none
      *  (`TuiPanelUi` narrows to components), so the bridge takes its vendored
      *  fallback in production; handing it the 0.15.0 public pair here pins the
@@ -247,7 +208,7 @@ async function mountPanel(
     visible: true,
     mode: 'split',
   })
-  const instance = await hostUi.render(options.wrap === undefined ? element : options.wrap(element), {
+  const instance = await hostUi.render(element, {
     stdout,
     stdin,
     stderr: process.stderr,
@@ -264,6 +225,7 @@ async function mountPanel(
   }
 
   return {
+    cursor: () => readCursor(stdout),
     driver,
     opened,
     listeners,
@@ -638,24 +600,8 @@ describe('find panel component', () => {
     // R-153: handing the host a declaration for the query row is what puts a
     // composing IME's preedit — and its candidate window — at the caret rather
     // than wherever the host last parked the cursor.
-    const calls: Array<{ declaration: unknown; node?: unknown }> = []
-    const context = loadCursorContext()
-    const view = await mountPanel({
-      wrap: element =>
-        React.createElement(
-          context.Provider,
-          {
-            value: (declaration, node) => {
-              calls.push({ declaration, node })
-            },
-          },
-          element,
-        ),
-    })
-    const declared = (): { relativeX: number; relativeY: number; node: unknown } | undefined =>
-      calls.filter(call => call.declaration !== null).at(-1)?.declaration as
-        | { relativeX: number; relativeY: number; node: unknown }
-        | undefined
+    const view = await mountPanel()
+    const declared = view.cursor
     try {
       // The query row renders `⌕ ` (two cells) and then the caret, on its own
       // first line: column 2, line 0, relative to that row's box.
@@ -679,24 +625,8 @@ describe('find panel component', () => {
     // through the host module: `⭐` is host 2 / repo 1, `a\u0301` host 1 / repo 2
     // — and one column is the difference between a candidate window at the caret
     // and one cell away from it.
-    const calls: Array<{ declaration: unknown; node?: unknown }> = []
-    const context = loadCursorContext()
-    const view = await mountPanel({
-      wrap: element =>
-        React.createElement(
-          context.Provider,
-          {
-            value: (declaration, node) => {
-              calls.push({ declaration, node })
-            },
-          },
-          element,
-        ),
-    })
-    const declared = (): { relativeX: number; relativeY: number; node: unknown } | undefined =>
-      calls.filter(call => call.declaration !== null).at(-1)?.declaration as
-        | { relativeX: number; relativeY: number; node: unknown }
-        | undefined
+    const view = await mountPanel()
+    const declared = view.cursor
     try {
       // Host-wide, repo-narrow: the repo table would say column 3.
       view.send('⭐')
@@ -715,27 +645,10 @@ describe('find panel component', () => {
     }
   })
 
-  it('hands the cursor back while the panel is not focused', async () => {    const calls: Array<{ declaration: unknown; node?: unknown }> = []
-    const context = loadCursorContext()
-    const view = await mountPanel({
-      focused: false,
-      wrap: element =>
-        React.createElement(
-          context.Provider,
-          {
-            value: (declaration, node) => {
-              calls.push({ declaration, node })
-            },
-          },
-          element,
-        ),
-    })
+  it('hands the cursor back while the panel is not focused', async () => {
+    const view = await mountPanel({ focused: false })
     try {
-      // `active: false` never declares: the hook clears (conditionally, on node
-      // identity), so an unfocused panel cannot take the chat's cursor.
-      expect(calls.length).toBeGreaterThan(0)
-      expect(calls.every(call => call.declaration === null)).toBe(true)
-      expect(calls[0]?.node).toBeTruthy()
+      expect(view.cursor()).toBeNull()
     } finally {
       view.unmount()
     }
@@ -786,24 +699,9 @@ describe('find panel component', () => {
     // vendored fallback is the panel's production route — it has to report the
     // host's native flag, not just supply the declaration hook.
     if (!nativeCaretAvailable) return
-    const calls: Array<{ declaration: unknown }> = []
-    const context = loadCursorContext()
-    const view = await mountPanel({
-      wrap: element =>
-        React.createElement(
-          context.Provider,
-          {
-            value: declaration => {
-              calls.push({ declaration })
-            },
-          },
-          element,
-        ),
-    })
+    const view = await mountPanel()
     try {
-      const declared = calls.filter(call => call.declaration !== null).at(-1)?.declaration as
-        | { visible?: boolean }
-        | undefined
+      const declared = view.cursor()
       expect(declared?.visible).toBe(true)
       expect(hasInverse(view.raw())).toBe(false)
     } finally {

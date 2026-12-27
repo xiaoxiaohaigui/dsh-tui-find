@@ -14,32 +14,26 @@
  * Loaded ONCE at module scope, through the host package's internal file layout
  * (`stringWidth` is not part of the plugin-facing kit, and the package's
  * `exports` map carries no subpath for it) — the `host-cursor.ts` precedent.
- * Any failure degrades to `undefined`, and callers fall back to the repo table:
- * the pre-fix behaviour, fully functional, just off by a column on those
- * characters.
+ * Bundled hosts share the adapter's width function via a named import.
  *
  * @module dsh-tui-find/vendor/host-width
  */
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { loadAdapterChunk, loadHostModule, resolveHostPackageRoot } from './host-package.js'
 
 function loadHostStringWidth(): ((text: string) => number) | undefined {
-  try {
-    // The host's `exports` map carries only import conditions, so the entry
-    // must be resolved through ESM's resolver (CJS require.resolve rejects it);
-    // the module itself is then loaded through a plain require, which Node
-    // reads synchronously even for an ESM file.
-    const entryUrl = import.meta.resolve('@deepseek-harness-tui/dsh-tui')
-    const packageRoot = fileURLToPath(entryUrl).replace(/[\\/]lib[\\/]types[\\/].*$/, '')
-    const module = createRequire(import.meta.url)(`${packageRoot}/lib/types/ink/stringWidth.js`) as {
-      stringWidth?: (text: string) => number
-      default?: { stringWidth?: (text: string) => number }
-    }
-    const width = module.stringWidth ?? module.default?.stringWidth
-    return typeof width === 'function' ? width : undefined
-  } catch {
-    return undefined
+  const packageRoot = resolveHostPackageRoot()
+  if (packageRoot === undefined) return undefined
+  // The host's `exports` map carries only import conditions, so the module is
+  // loaded through a plain require, which Node reads synchronously even for an
+  // ESM file.
+  type WidthModule = {
+    stringWidth?: (text: string) => number
+    default?: { stringWidth?: (text: string) => number }
   }
+  const module = loadHostModule<WidthModule>(packageRoot, ['lib/types/ink/stringWidth.js'])
+    ?? loadAdapterChunk<WidthModule>(packageRoot, 'stringWidth')
+  const width = module?.stringWidth ?? module?.default?.stringWidth
+  return typeof width === 'function' ? width : undefined
 }
 
 /** The host's width function when reachable, undefined otherwise (permanent

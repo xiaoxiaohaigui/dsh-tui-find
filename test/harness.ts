@@ -8,7 +8,7 @@
  */
 import { PassThrough, Writable } from 'node:stream'
 import React from 'react'
-import * as hostUi from '../node_modules/@deepseek-harness-tui/dsh-tui/lib/types/ui.js'
+import { hostUi } from './host-ui.js'
 import { resolveConfig } from '../src/config.js'
 import type { ScannedSession } from '../src/core/scan.js'
 import { FindScene } from '../src/scene.js'

@@ -6,7 +6,7 @@
  * harness also renders with, plus synthetic kits for both generations.
  */
 import { describe, expect, it } from 'vitest'
-import * as hostUi from '../node_modules/@deepseek-harness-tui/dsh-tui/lib/types/ui.js'
+import { hostUi } from './host-ui.js'
 import { roleMarkColor, type Ui } from '../src/find-types.js'
 
 describe('roleMarkColor', () => {
